@@ -1,0 +1,35 @@
+version: "3.8"
+
+services:
+  __APP_ID__:
+    image: nicejade/wealth-tracker:5.0.0
+    container_name: __APP_ID__
+    restart: unless-stopped
+    volumes:
+      - /Volume1/DockerAppData/__APP_ID__/data:/app/data
+    ports:
+      - "19455:8888"
+    environment:
+      - TZ=${TZ:-Asia/Shanghai}
+      - ALLOW_PASSWORD=true
+      - CAN_BE_RESET=false
+    user: "1000:1000"
+    # PEPPER_SECRET is generated on first start by this entrypoint
+    # wrapper (same idiom as 2fauth): a random 64-hex-char pepper is
+    # saved as .pepper_secret in the TOS data folder (mode 600) and
+    # reused on later starts; no credential is packaged. Keep the
+    # file backed up: without it, existing password hashes cannot be
+    # verified. The wrapper then execs the image's own entrypoint
+    # with the upstream command (bun dist/index.js).
+    entrypoint: ["sh", "-c", "if [ ! -s /app/data/.pepper_secret ]; then head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \\\\n' > /app/data/.pepper_secret && chmod 600 /app/data/.pepper_secret; fi; PEPPER_SECRET=$(cat /app/data/.pepper_secret) exec /usr/local/bin/docker-entrypoint.sh bun dist/index.js"]
+    healthcheck:
+      test: ["CMD", "bun", "-e", "fetch('http://127.0.0.1:8888/api/heart').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+x-app-meta:
+  web:
+    port: 19455
+    protocol: http
